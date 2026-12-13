@@ -1,0 +1,18 @@
+project_name = "tf-learn"
+
+# Buy this domain at Porkbun/Cloudflare/Namecheap, then point NS here.
+domain_name = "mystique.io"
+
+create_apex_record = true
+subdomains         = ["au", "vpn", "syd"]
+record_ttl         = 60
+
+# Remote state for mystique-server public IP
+state_bucket = "tf-state-andrei-ivanov-2026"
+ec2_state_key = "learning/ec2/terraform.tfstate"
+aws_region    = "ap-southeast-2"
+aws_profile   = "terraform-aws"
+
+tags = {
+  Environment = "dev"
+}

@@ -41,6 +41,8 @@ jobs:
               - 'stacks/ec2/**'
             rds:
               - 'stacks/rds/**'
+            dns:
+              - 'stacks/dns/**'
 
       - name: Build matrix
         id: set
@@ -53,6 +55,7 @@ jobs:
           [[ "${{ steps.filter.outputs.netbird-network }}" == "true" ]] && stacks+=("netbird-network")
           [[ "${{ steps.filter.outputs.ec2 }}" == "true" ]] && stacks+=("ec2")
           [[ "${{ steps.filter.outputs.rds }}" == "true" ]] && stacks+=("rds")
+          [[ "${{ steps.filter.outputs.dns }}" == "true" ]] && stacks+=("dns")
 
           if [[ ${#stacks[@]} -eq 0 ]]; then
             echo 'stacks=[]' >> "$GITHUB_OUTPUT"

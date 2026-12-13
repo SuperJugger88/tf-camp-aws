@@ -1,0 +1,25 @@
+# Annotated example of stacks/dns/main.tf
+
+# Public hosted zone + A records for mystique-server.
+# Domain itself must be purchased outside AWS Free Tier, then NS delegated here.
+module "mystique" {
+  source  = "terraform-aws-modules/route53/aws"
+  version = "~> 6.0"
+
+  name          = var.domain_name # default "mystique.io"
+  comment       = "Public DNS for ${var.project_name} mystique-server (ap-southeast-2)"
+  force_destroy = true            # ok for learning; careful in prod
+
+  # Apex + au/syd/vpn → same public IP from stacks/ec2 remote state
+  records = merge(local.apex_record, local.subdomain_records)
+
+  tags = merge(local.common_tags, { Name = var.domain_name })
+}
+
+# locals.tf builds:
+#   apex:     mystique.io           A  <public_ip>
+#   au:       au.mystique.io        A  <public_ip>   # Australia region label
+#   syd:      syd.mystique.io       A  <public_ip>
+#   vpn:      vpn.mystique.io       A  <public_ip>   # mystique-vpn / QUIC
+#
+# outputs: zone_id, name_servers (delegate at registrar), fqdns

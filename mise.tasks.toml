@@ -10,7 +10,7 @@ description = "terraform init -upgrade for a stack"
 alias = "i"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 '''
 run = '''
@@ -34,7 +34,7 @@ description = "init -backend=false + validate for a stack"
 alias = "v"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 '''
 run = '''
@@ -51,7 +51,7 @@ alias = "va"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-for s in iam s3 network netbird-network ec2 rds; do
+for s in iam s3 network netbird-network ec2 rds dns; do
   echo "===== validate $s ====="
   mise run validate -- "$s"
 done
@@ -62,7 +62,7 @@ description = "init + plan for a stack"
 alias = "p"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 arg "[tf_args]" var=#true help="Extra terraform args after --"
 '''
@@ -82,7 +82,7 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 eval "extra=($*)"
-for s in iam s3 network netbird-network ec2 rds; do
+for s in iam s3 network netbird-network ec2 rds dns; do
   echo "===== plan $s ====="
   mise run plan -- "$s" -- "${extra[@]}"
 done
@@ -93,7 +93,7 @@ description = "init + apply for a stack"
 alias = "a"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 arg "[tf_args]" var=#true help="Extra terraform args after -- (e.g. -auto-approve)"
 '''
@@ -111,7 +111,7 @@ description = "init + destroy for a stack"
 alias = "d"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 arg "[tf_args]" var=#true help="Extra terraform args after --"
 '''
@@ -129,7 +129,7 @@ description = "terraform output for a stack"
 alias = "o"
 usage = '''
 arg "<stack>" help="Stack under stacks/" {
-  choices "iam" "s3" "network" "netbird-network" "ec2" "rds"
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
 }
 arg "[name]" help="Optional output name"
 '''
@@ -178,6 +178,12 @@ alias = "aec2"
 depends = ["apply:netbird-network"]
 run = "mise run apply -- ec2 -- -auto-approve"
 
+["apply:dns"]
+description = "apply dns (Route53 zone → mystique public IP)"
+alias = "adns"
+depends = ["apply:ec2"]
+run = "mise run apply -- dns -- -auto-approve"
+
 ["apply:rds"]
 description = "apply rds (after network)"
 alias = "ards"
@@ -187,8 +193,8 @@ run = "mise run apply -- rds -- -auto-approve"
 ["apply:all"]
 description = "apply all stacks in dependency order (auto-approve)"
 alias = "aa"
-depends = ["apply:ec2", "apply:rds"]
-run = "echo 'apply:all finished (iam→s3→network→netbird→ec2 + rds)'"
+depends = ["apply:ec2", "apply:rds", "apply:dns"]
+run = "echo 'apply:all finished (iam→s3→network→netbird→ec2/dns + rds)'"
 
 ["destroy:all"]
 description = "destroy all stacks in reverse dependency order"
@@ -198,7 +204,7 @@ run = '''
 set -euo pipefail
 # reverse of deploy order; confirm each destroy interactively unless -auto-approve passed
 eval "extra=($*)"
-for s in rds ec2 netbird-network network s3 iam; do
+for s in dns rds ec2 netbird-network network s3 iam; do
   echo "===== destroy $s ====="
   mise run destroy -- "$s" -- "${extra[@]}"
 done
@@ -228,7 +234,7 @@ alias = "lk"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-for s in iam s3 network netbird-network ec2 rds; do
+for s in iam s3 network netbird-network ec2 rds dns; do
   echo "===== lock $s ====="
   (cd "stacks/$s" && terraform providers lock \
     -platform=linux_amd64 \
@@ -255,6 +261,7 @@ Deploy order (dependencies):
   5. netbird-network  — needs TF_VAR_netbird_token
   6. ec2         — app + NetBird router
   7. rds         — PostgreSQL
+  8. dns         — Route53 mystique.io (+ au/syd/vpn)
 
 Commands:
   mise run init -- <stack>
