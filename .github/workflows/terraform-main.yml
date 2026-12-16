@@ -52,12 +52,14 @@ jobs:
               - 'stacks/ec2/**'
             rds:
               - 'stacks/rds/**'
+            dns:
+              - 'stacks/dns/**'
 
       - name: Build matrix + apply order
         id: set
         shell: bash
         run: |
-          order=(iam s3 network netbird-network ec2 rds)
+          order=(iam s3 network netbird-network ec2 rds dns)
           stacks=()
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.stacks }}" ]]; then
@@ -73,6 +75,7 @@ jobs:
             [[ "${{ steps.filter.outputs.netbird-network }}" == "true" ]] && stacks+=("netbird-network")
             [[ "${{ steps.filter.outputs.ec2 }}" == "true" ]] && stacks+=("ec2")
             [[ "${{ steps.filter.outputs.rds }}" == "true" ]] && stacks+=("rds")
+            [[ "${{ steps.filter.outputs.dns }}" == "true" ]] && stacks+=("dns")
           fi
 
           if [[ ${#stacks[@]} -eq 0 ]]; then

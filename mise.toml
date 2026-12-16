@@ -13,5 +13,269 @@ TF_IN_AUTOMATION = "true"
 # Optional local secrets (NETBIRD_TOKEN / TF_VAR_netbird_token) — gitignored
 _.file = [".env"]
 
-[task_config]
-includes = ["mise.tasks.toml"]
+
+# Usage:  mise run plan -- network
+#         mise run apply -- rds -- -auto-approve
+#         mise run apply:all
+
+[tasks.init]
+description = "terraform init -upgrade for a stack"
+alias = "i"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+terraform -chdir="stacks/${usage_stack?}" init -upgrade
+'''
+
+[tasks.fmt]
+description = "terraform fmt -check (all stacks)"
+alias = "f"
+run = "terraform fmt -check -recursive stacks"
+
+[tasks."fmt:write"]
+description = "terraform fmt -write (all stacks)"
+alias = "fw"
+run = "terraform fmt -recursive stacks"
+
+[tasks.validate]
+description = "init -backend=false + validate for a stack"
+alias = "v"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+dir="stacks/${usage_stack?}"
+terraform -chdir="$dir" init -backend=false -upgrade
+terraform -chdir="$dir" validate
+'''
+
+[tasks."validate:all"]
+description = "validate every stack"
+alias = "va"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+for s in iam s3 network netbird-network ec2 rds dns; do
+  echo "===== validate $s ====="
+  mise run validate -- "$s"
+done
+'''
+
+[tasks.plan]
+description = "init + plan for a stack"
+alias = "p"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+arg "[tf_args]" var=#true help="Extra terraform args after --"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+dir="stacks/${usage_stack?}"
+terraform -chdir="$dir" init -upgrade
+eval "extra=(${usage_tf_args:-})"
+terraform -chdir="$dir" plan "${extra[@]}"
+'''
+
+[tasks."plan:all"]
+description = "plan every stack in dependency order"
+alias = "pa"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=($*)"
+for s in iam s3 network netbird-network ec2 rds dns; do
+  echo "===== plan $s ====="
+  mise run plan -- "$s" -- "${extra[@]}"
+done
+'''
+
+[tasks.apply]
+description = "init + apply for a stack"
+alias = "a"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+arg "[tf_args]" var=#true help="Extra terraform args after -- (e.g. -auto-approve)"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+dir="stacks/${usage_stack?}"
+terraform -chdir="$dir" init -upgrade
+eval "extra=(${usage_tf_args:-})"
+terraform -chdir="$dir" apply "${extra[@]}"
+'''
+
+[tasks.destroy]
+description = "init + destroy for a stack"
+alias = "d"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+arg "[tf_args]" var=#true help="Extra terraform args after --"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+dir="stacks/${usage_stack?}"
+terraform -chdir="$dir" init -upgrade
+eval "extra=(${usage_tf_args:-})"
+terraform -chdir="$dir" destroy "${extra[@]}"
+'''
+
+[tasks.output]
+description = "terraform output for a stack"
+alias = "o"
+usage = '''
+arg "<stack>" help="Stack under stacks/" {
+  choices "iam" "s3" "network" "netbird-network" "ec2" "rds" "dns"
+}
+arg "[name]" help="Optional output name"
+'''
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+dir="stacks/${usage_stack?}"
+terraform -chdir="$dir" init -upgrade >/dev/null
+if [[ -n "${usage_name:-}" ]]; then
+  terraform -chdir="$dir" output -raw "${usage_name}"
+else
+  terraform -chdir="$dir" output
+fi
+'''
+
+[tasks."apply:iam"]
+description = "apply iam"
+alias = "ai"
+run = "mise run apply -- iam -- -auto-approve"
+
+[tasks."apply:s3"]
+description = "apply s3 (after iam — bucket policy Principal)"
+alias = "as3"
+depends = ["apply:iam"]
+run = "mise run apply -- s3 -- -auto-approve"
+
+[tasks."apply:network"]
+description = "apply network (after s3)"
+alias = "anet"
+depends = ["apply:s3"]
+run = "mise run apply -- network -- -auto-approve"
+
+[tasks."apply:netbird-network"]
+description = "apply netbird-network (needs TF_VAR_netbird_token / .env)"
+alias = "anb"
+depends = ["apply:network"]
+run = "mise run apply -- netbird-network -- -auto-approve"
+
+[tasks."apply:ec2"]
+description = "apply ec2 (after netbird-network setup key)"
+alias = "aec2"
+depends = ["apply:netbird-network"]
+run = "mise run apply -- ec2 -- -auto-approve"
+
+[tasks."apply:dns"]
+description = "apply dns (Route53 zone → mystique public IP)"
+alias = "adns"
+depends = ["apply:ec2"]
+run = "mise run apply -- dns -- -auto-approve"
+
+[tasks."apply:rds"]
+description = "apply rds (after network)"
+alias = "ards"
+depends = ["apply:network"]
+run = "mise run apply -- rds -- -auto-approve"
+
+[tasks."apply:all"]
+description = "apply all stacks in dependency order (auto-approve)"
+alias = "aa"
+depends = ["apply:ec2", "apply:rds", "apply:dns"]
+run = "echo 'apply:all finished (iam→s3→network→netbird→ec2/dns + rds)'"
+
+[tasks."destroy:all"]
+description = "destroy all stacks in reverse dependency order"
+alias = "da"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+eval "extra=($*)"
+for s in dns rds ec2 netbird-network network s3 iam; do
+  echo "===== destroy $s ====="
+  mise run destroy -- "$s" -- "${extra[@]}"
+done
+'''
+
+[tasks.bootstrap]
+description = "first-time S3 state bucket: local apply → migrate backend"
+alias = "boot"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+cd stacks/s3
+terraform init -backend=false -upgrade
+terraform apply
+terraform init -upgrade -migrate-state -force-copy
+terraform apply
+echo "Bootstrap done. Next: mise run apply:iam  (or apply:all)"
+'''
+
+[tasks.lock]
+description = "refresh .terraform.lock.hcl for linux+darwin (CI + local)"
+alias = "lk"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+for s in iam s3 network netbird-network ec2 rds dns; do
+  echo "===== lock $s ====="
+  (cd "stacks/$s" && terraform providers lock \
+    -platform=linux_amd64 \
+    -platform=darwin_arm64 \
+    -platform=darwin_amd64)
+done
+'''
+
+[tasks.deps]
+description = "show apply:all dependency graph"
+run = "mise tasks deps apply:all"
+
+[tasks.stacks]
+description = "list stacks and suggested apply order"
+alias = "ls"
+run = '''
+#!/usr/bin/env bash
+cat <<EOF
+Deploy order (dependencies):
+  1. s3          — state bucket (bootstrap once)
+  2. iam         — dedicated state user + keys
+  3. s3          — bucket policy → iam user ARN
+  4. network     — VPC + SGs + NAT
+  5. netbird-network  — needs TF_VAR_netbird_token
+  6. ec2         — app + NetBird router
+  7. rds         — PostgreSQL
+  8. dns         — Route53 mystique.io (+ au/syd/vpn)
+
+Commands:
+  mise run init -- <stack>
+  mise run validate -- <stack>   |  mise run validate:all
+  mise run plan -- <stack>       |  mise run plan:all
+  mise run apply -- <stack> -- -auto-approve
+  mise run apply:all             # iam→…→ec2 + rds (depends graph)
+  mise run destroy -- <stack>
+  mise run output -- iam s3_state_access_key_id
+  mise run bootstrap             # first-time S3 only
+  mise run deps                  # graph for apply:all
+EOF
+'''
